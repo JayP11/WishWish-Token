@@ -250,7 +250,7 @@ contract WishWishTokenTest is Test {
 
         uint256 usdcBalanceOfRedeemerAfter = usdc.balanceOf(redeemer);
         uint256 wishBalanceOfUserAfter = wish.balanceOf(user);
-        
+
         assertEq(wish.userNonces(user), nonce + 1);
         assertEq(wish.redeemableBalance(user), 0);
         assertEq(usdcBalanceOfRedeemerAfter, usdcBalanceOfRedeemerBefore - usdcAmount);

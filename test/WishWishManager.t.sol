@@ -23,14 +23,14 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
     address royaltyReceiver = makeAddr("royaltyReceiver");
     uint256 protocolFeePercent = 0.2 ether; // 20%
 
-    function setUp() public  virtual override {
+    function setUp() public virtual override {
         super.setUp();
         (signer, signerPrivateKey) = makeAddrAndKey("signer");
         vm.startPrank(admin);
         wishWishManager = new WishWishManager(wish);
         factory = new WishWishFactory(address(wishWishManager));
         wish.setManager(address(wishWishManager));
-        
+
         wishWishManager.setBaseURI(baseURI);
         wishWishManager.setProtocolFeeTo(protocolFeeTo);
         wishWishManager.setRoyaltyReceiver(royaltyReceiver);
@@ -68,11 +68,11 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
         assertEq(wishWishManager.royaltyReceiver(), makeAddr("newRoyaltyReceiver"));
         vm.stopPrank();
     }
-    
+
     function testSetRoyaltyReceiverByNonAdmin() public {
         vm.startPrank(publicUser);
         vm.expectRevert("UNAUTHORIZED");
-            wishWishManager.setRoyaltyReceiver(makeAddr("newRoyaltyReceiver"));
+        wishWishManager.setRoyaltyReceiver(makeAddr("newRoyaltyReceiver"));
         vm.stopPrank();
     }
 
@@ -82,7 +82,7 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
         assertEq(wishWishManager.protocolFeeTo(), makeAddr("newProtocolFeeTo"));
         vm.stopPrank();
     }
-    
+
     function testSetProtocolFeeToByNonAdmin() public {
         vm.startPrank(publicUser);
         vm.expectRevert("UNAUTHORIZED");
@@ -95,7 +95,7 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
         wishWishManager.setProtocolFeePercent(0.1 ether);
         vm.stopPrank();
     }
-    
+
     function testSetProtocolFeePercentByNonAdmin() public {
         vm.startPrank(publicUser);
         vm.expectRevert("UNAUTHORIZED");
@@ -116,7 +116,7 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
         assertEq(address(wishWishManager.collectionFactory()), makeAddr("newCollectionFactory"));
         vm.stopPrank();
     }
-    
+
     function testSetCollectionFactoryByNonAdmin() public {
         vm.startPrank(publicUser);
         vm.expectRevert("UNAUTHORIZED");
@@ -142,15 +142,21 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
         string memory collectionName = "Test Collection";
         uint16 collectionSupply = 100;
 
-        uint256 collectionId =
-            wishWishManager.launchNewCollection(collectionName, collectionSupply, creator, WishWishManager.CollectionType.BLIND_BOX);
+        uint256 collectionId = wishWishManager.launchNewCollection(
+            collectionName, collectionSupply, creator, WishWishManager.CollectionType.BLIND_BOX
+        );
 
         assertEq(collectionId, 1);
         assertEq(wishWishManager.maxCollectionId(), collectionId);
 
-
-        (string memory savedName, uint16 maxSupply, address savedCreator, WishWishManager.CollectionType savedBoxType, address savedBox, address savedCollectable) =
-                wishWishManager.idToCollection(collectionId);
+        (
+            string memory savedName,
+            uint16 maxSupply,
+            address savedCreator,
+            WishWishManager.CollectionType savedBoxType,
+            address savedBox,
+            address savedCollectable
+        ) = wishWishManager.idToCollection(collectionId);
 
         assertEq(savedName, collectionName);
         assertEq(maxSupply, collectionSupply);
@@ -159,14 +165,19 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
         assertEq(uint8(savedBoxType), uint8(WishWishManager.CollectionType.BLIND_BOX));
         assertEq(savedCreator, creator);
         assertEq(WishWishBox(savedBox).baseURI(), string.concat(baseURI, LibString.toHexString(savedBox)));
-        assertEq(WishWishCollectable(savedCollectable).baseURI(), string.concat(baseURI, LibString.toHexString(savedCollectable)));
+        assertEq(
+            WishWishCollectable(savedCollectable).baseURI(),
+            string.concat(baseURI, LibString.toHexString(savedCollectable))
+        );
 
         return collectionId;
     }
 
     function testLaunchNewCollectionInvalidCreator() public {
         vm.expectRevert(WishWishManager.InvalidCreatorAddress.selector);
-        wishWishManager.launchNewCollection("Test Collection", 100, address(0), WishWishManager.CollectionType.BLIND_BOX);
+        wishWishManager.launchNewCollection(
+            "Test Collection", 100, address(0), WishWishManager.CollectionType.BLIND_BOX
+        );
     }
 
     function testLaunchNewCollectionZeroSupply() public {
@@ -175,44 +186,46 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
     }
 
     function testMintBoxSuccess() public returns (uint256 collectionId, uint256[] memory tokenIds) {
-         collectionId = testLaunchNewCollectionSuccess();
+        collectionId = testLaunchNewCollectionSuccess();
 
-        (string memory savedName, uint16 maxSupply, address savedCreator, WishWishManager.CollectionType savedBoxType, address savedBox, address savedCollectable) =
-                wishWishManager.idToCollection(1);
+        (
+            string memory savedName,
+            uint16 maxSupply,
+            address savedCreator,
+            WishWishManager.CollectionType savedBoxType,
+            address savedBox,
+            address savedCollectable
+        ) = wishWishManager.idToCollection(1);
 
         uint256 amountToMint = 5;
-        WishWishManager.MintData memory mintData = WishWishManager.MintData({
-            collectionId: 1,
-            amount: amountToMint,
-            fee: 1 ether
-        });
+        WishWishManager.MintData memory mintData =
+            WishWishManager.MintData({collectionId: 1, amount: amountToMint, fee: 1 ether});
         uint256 nonceToUse = wishWishManager.userNonces(publicUser);
         bytes memory signature = getSignedHashForMintBox(publicUser, nonceToUse, mintData);
-        
+
         deal(address(wish), publicUser, 1 ether);
         uint256 startingId;
         {
+            vm.startPrank(publicUser);
+            wish.approve(address(wishWishManager), 1 ether);
+            uint256 wishTokenBalanceOfProtocolFeeTo = wish.balanceOf(protocolFeeTo);
+            uint256 wishTokenBalanceOfCreator = wish.balanceOf(creator);
+            startingId = WishWishBox(savedBox).minted();
 
-        vm.startPrank(publicUser);
-        wish.approve(address(wishWishManager), 1 ether);
-        uint256 wishTokenBalanceOfProtocolFeeTo = wish.balanceOf(protocolFeeTo);
-        uint256 wishTokenBalanceOfCreator = wish.balanceOf(creator);
-         startingId = WishWishBox(savedBox).minted();
+            wishWishManager.mintBox(mintData, signature);
 
-        wishWishManager.mintBox(mintData, signature);
+            assertEq(wish.balanceOf(publicUser), 0);
+            assertEq(wish.balanceOf(protocolFeeTo), wishTokenBalanceOfProtocolFeeTo + 0.2 ether);
+            assertEq(wish.balanceOf(creator), wishTokenBalanceOfCreator + 0.8 ether);
+            assertEq(wish.redeemableBalance(creator), 0.8 ether);
 
-        assertEq(wish.balanceOf(publicUser), 0);
-        assertEq(wish.balanceOf(protocolFeeTo), wishTokenBalanceOfProtocolFeeTo + 0.2 ether);
-        assertEq(wish.balanceOf(creator), wishTokenBalanceOfCreator + 0.8 ether);
-        assertEq(wish.redeemableBalance(creator), 0.8 ether);
-
-        assertEq(wishWishManager.userNonces(publicUser), nonceToUse + 1);
-        assertEq(WishWishBox(savedBox).minted(), startingId + amountToMint);
-        assertEq(WishWishBox(savedBox).balanceOf(publicUser), amountToMint);
+            assertEq(wishWishManager.userNonces(publicUser), nonceToUse + 1);
+            assertEq(WishWishBox(savedBox).minted(), startingId + amountToMint);
+            assertEq(WishWishBox(savedBox).balanceOf(publicUser), amountToMint);
         }
-         tokenIds = new uint256[](amountToMint);
+        tokenIds = new uint256[](amountToMint);
         uint256 len = 0;
-        for(uint256 i = startingId + 1; i < startingId + amountToMint + 1; i++) {
+        for (uint256 i = startingId + 1; i < startingId + amountToMint + 1; i++) {
             assertEq(WishWishBox(savedBox).ownerOf(i), publicUser);
             tokenIds[len] = i;
             len++;
@@ -222,11 +235,7 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
 
     function testMintBoxZeroAmount() public {
         testLaunchNewCollectionSuccess();
-        WishWishManager.MintData memory mintData = WishWishManager.MintData({
-            collectionId: 1,
-            amount: 0,
-            fee: 1 ether
-        });
+        WishWishManager.MintData memory mintData = WishWishManager.MintData({collectionId: 1, amount: 0, fee: 1 ether});
 
         vm.expectRevert(WishWishManager.AmountZero.selector);
         wishWishManager.mintBox(mintData, "");
@@ -234,11 +243,7 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
 
     function testMintBoxInvalidSignature() public {
         testLaunchNewCollectionSuccess();
-        WishWishManager.MintData memory mintData = WishWishManager.MintData({
-            collectionId: 1,
-            amount: 1,
-            fee: 1 ether
-        });
+        WishWishManager.MintData memory mintData = WishWishManager.MintData({collectionId: 1, amount: 1, fee: 1 ether});
 
         vm.expectRevert(WishWishManager.InvalidSignature.selector);
         wishWishManager.mintBox(mintData, "");
@@ -247,19 +252,17 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
     function testBatchMintBoxSuccess() public {
         testLaunchNewCollectionSuccess();
 
-        (string memory savedName, uint16 maxSupply, address savedCreator, WishWishManager.CollectionType savedBoxType, address savedBox, address savedCollectable) =
-                wishWishManager.idToCollection(1);
+        (
+            string memory savedName,
+            uint16 maxSupply,
+            address savedCreator,
+            WishWishManager.CollectionType savedBoxType,
+            address savedBox,
+            address savedCollectable
+        ) = wishWishManager.idToCollection(1);
 
-        WishWishManager.MintData memory mintData1 = WishWishManager.MintData({
-            collectionId: 1,
-            amount: 5,
-            fee: 1 ether
-        });
-        WishWishManager.MintData memory mintData2 = WishWishManager.MintData({
-            collectionId: 1,
-            amount: 3,
-            fee: 1 ether
-        });
+        WishWishManager.MintData memory mintData1 = WishWishManager.MintData({collectionId: 1, amount: 5, fee: 1 ether});
+        WishWishManager.MintData memory mintData2 = WishWishManager.MintData({collectionId: 1, amount: 3, fee: 1 ether});
 
         WishWishManager.MintData[] memory mintDataList = new WishWishManager.MintData[](2);
         mintDataList[0] = mintData1;
@@ -290,18 +293,14 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
         assertEq(wishWishManager.userNonces(publicUser), nonceToUse + 2);
         assertEq(WishWishBox(savedBox).minted(), startingId + 8);
         assertEq(WishWishBox(savedBox).balanceOf(publicUser), 8);
-        for(uint256 i = startingId + 1; i < startingId + 8 + 1; i++) {
+        for (uint256 i = startingId + 1; i < startingId + 8 + 1; i++) {
             assertEq(WishWishBox(savedBox).ownerOf(i), publicUser);
         }
     }
 
     function testBatchMintBoxInvalidLength() public {
         testLaunchNewCollectionSuccess();
-        WishWishManager.MintData memory mintData1 = WishWishManager.MintData({
-            collectionId: 1,
-            amount: 5,
-            fee: 1 ether
-        });
+        WishWishManager.MintData memory mintData1 = WishWishManager.MintData({collectionId: 1, amount: 5, fee: 1 ether});
         WishWishManager.MintData[] memory mintDataList = new WishWishManager.MintData[](1);
         mintDataList[0] = mintData1;
 
@@ -315,14 +314,20 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
     function testRevealBoxSuccess() public {
         (uint256 collectionId, uint256[] memory boxTokenIds) = testMintBoxSuccess();
 
-        (string memory savedName, uint16 maxSupply, address savedCreator, WishWishManager.CollectionType savedBoxType, address savedBox, address savedCollectable) =
-                wishWishManager.idToCollection(collectionId);
+        (
+            string memory savedName,
+            uint16 maxSupply,
+            address savedCreator,
+            WishWishManager.CollectionType savedBoxType,
+            address savedBox,
+            address savedCollectable
+        ) = wishWishManager.idToCollection(collectionId);
 
         vm.startPrank(publicUser);
         wishWishManager.revealBox(collectionId, boxTokenIds);
         vm.stopPrank();
 
-        for(uint256 i = 0; i < boxTokenIds.length; i++) {
+        for (uint256 i = 0; i < boxTokenIds.length; i++) {
             assertEq(WishWishCollectable(savedCollectable).ownerOf(boxTokenIds[i]), publicUser);
         }
         assertEq(WishWishBox(savedBox).balanceOf(publicUser), 0);
@@ -337,18 +342,28 @@ contract WishWishManagerTest is Test, WishWishTokenTest {
         vm.stopPrank();
     }
 
-    function getSignedHashForMintBox(address caller, uint256 nonce, WishWishManager.MintData memory mintData) public view returns (bytes memory) {
-      bytes32 digest = keccak256(
+    function getSignedHashForMintBox(address caller, uint256 nonce, WishWishManager.MintData memory mintData)
+        public
+        view
+        returns (bytes memory)
+    {
+        bytes32 digest = keccak256(
             abi.encodePacked(
                 "\x19\x01",
                 wishWishManager.DOMAIN_SEPARATOR(),
                 keccak256(
-                    abi.encode(wishWishManager.MINT_TYPE_HASH(), mintData.collectionId, mintData.amount, mintData.fee, caller, nonce)
+                    abi.encode(
+                        wishWishManager.MINT_TYPE_HASH(),
+                        mintData.collectionId,
+                        mintData.amount,
+                        mintData.fee,
+                        caller,
+                        nonce
+                    )
                 )
             )
         );
-        
+
         return makeSignature(signerPrivateKey, digest);
     }
-
 }
