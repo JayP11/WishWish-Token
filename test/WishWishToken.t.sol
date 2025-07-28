@@ -5,18 +5,19 @@ import "forge-std/Test.sol";
 import "../src/WishWishToken.sol";
 import "./mocks/MockERC20.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {WishWishManager} from "../src/WishWishManager.sol";
 
 contract WishWishTokenTest is Test {
     using ECDSA for bytes32;
 
     WishWishToken public wish;
+    WishWishManager public wishWishManager;
     MockERC20 public usdc;
 
     address admin = address(0xA11CE);
     address user = address(0xBEEF);
     address minter = address(0x1337);
     address creator = address(0xC0DE);
-    address manager = address(0xFAFA);
     address usdcReceiver = makeAddr("usdcReceiver");
     address redemptionSigner;
     uint256 redemptionPrivateKey;
@@ -24,12 +25,14 @@ contract WishWishTokenTest is Test {
     address redeemer;
     uint256 redeemerPrivateKey;
 
-    function setUp() public {
+    function setUp() public virtual {
         (redemptionSigner, redemptionPrivateKey) = makeAddrAndKey("signer");
         (redeemer, redeemerPrivateKey) = makeAddrAndKey("redeemer");
 
         usdc = new MockERC20("Mock USDC", "USDC", 6);
         usdc.mint(user, 1000e6);
+
+        wishWishManager = new WishWishManager(ERC20(wish));
 
         vm.prank(admin);
         wish = new WishWishToken(address(usdc), usdcReceiver, redemptionSigner);
@@ -39,7 +42,7 @@ contract WishWishTokenTest is Test {
         vm.prank(admin);
         wish.setMinter(minter, true);
         vm.prank(admin);
-        wish.setManager(manager);
+        wish.setManager(address(wishWishManager));
 
         vm.prank(user);
         usdc.approve(address(wish), type(uint256).max);
@@ -55,7 +58,7 @@ contract WishWishTokenTest is Test {
         assertEq(wish.owner(), admin);
         assertEq(wish.redemptionSigner(), redemptionSigner);
         assertEq(wish.isMinter(minter), true);
-        assertEq(wish.manager(), manager);
+        assertEq(wish.manager(), address(wishWishManager));
         assertEq(wish.usdcRedeemer(), redeemer);
     }
 
@@ -127,7 +130,7 @@ contract WishWishTokenTest is Test {
     function testSetManagerByNonAdmin() public {
         vm.prank(user);
         vm.expectRevert(WishWishToken.NotOwner.selector);
-        wish.setManager(manager);
+        wish.setManager(address(wishWishManager));
     }
 
     function testTransferOwnershipByAdmin() public {
@@ -148,17 +151,17 @@ contract WishWishTokenTest is Test {
     function testMintWithUSDC() public {
         uint256 amount = 100e6; // 100 USDC
         uint256 usdcBalanceOfUserBefore = usdc.balanceOf(user);
-        uint256 usdcBalanceOfTokenBefore = usdc.balanceOf(address(wish));
+        uint256 usdcBalanceOfReceiverBefore = usdc.balanceOf(usdcReceiver);
 
         vm.prank(user);
         wish.mintWithUSDC(user, amount);
 
         uint256 usdcBalanceOfUserAfter = usdc.balanceOf(user);
-        uint256 usdcBalanceOfTokenAfter = usdc.balanceOf(address(wish));
+        uint256 usdcBalanceOfReceiverAfter = usdc.balanceOf(usdcReceiver);
 
         assertEq(wish.balanceOf(user), amount * 1e12);
-        assertEq(usdcBalanceOfUserAfter, usdcBalanceOfUserBefore - amount);
-        assertEq(usdcBalanceOfTokenAfter, usdcBalanceOfTokenBefore + amount);
+        assertEq(usdcBalanceOfUserBefore - usdcBalanceOfUserAfter, amount);
+        assertEq(usdcBalanceOfReceiverAfter - usdcBalanceOfReceiverBefore, amount);
     }
 
     function testMintWithUSDCRevertsOnZero() public {
@@ -224,7 +227,7 @@ contract WishWishTokenTest is Test {
             usdc.burn(user, balanceBefore);
         }
 
-        vm.prank(manager);
+        vm.prank(address(wishWishManager));
         wish.creditCreator(user, wishAmount);
 
         assertEq(wish.redeemableBalance(user), wishAmount);
@@ -278,7 +281,7 @@ contract WishWishTokenTest is Test {
         vm.prank(minter);
         wish.mintWithFiat(user, wishAmount, "fiat");
 
-        vm.prank(manager);
+        vm.prank(address(wishWishManager));
         wish.creditCreator(user, wishAmount);
 
         uint256 nonce = wish.userNonces(user);
