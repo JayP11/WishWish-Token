@@ -10,9 +10,11 @@
 [submodule "lib/openzeppelin-contracts"]
 	path = lib/openzeppelin-contracts
 	url = https://github.com/openzeppelin/openzeppelin-contracts
+	tag = v4.9.6
 [submodule "lib/vrf-contracts"]
 	path = lib/vrf-contracts
 	url = https://github.com/gelatodigital/vrf-contracts
 [submodule "lib/creator-token-standards"]
 	path = lib/creator-token-standards
 	url = https://github.com/limitbreakinc/creator-token-standards
+	tag = v4.0.1
