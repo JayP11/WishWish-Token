@@ -5,59 +5,175 @@ import "forge-std/Test.sol";
 import "../src/WishWishToken.sol";
 import "./mocks/MockERC20.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {WishWishManager} from "../src/WishWishManager.sol";
 
 contract WishWishTokenTest is Test {
     using ECDSA for bytes32;
 
     WishWishToken public wish;
+    WishWishManager public wishWishManager;
     MockERC20 public usdc;
 
     address admin = address(0xA11CE);
     address user = address(0xBEEF);
     address minter = address(0x1337);
     address creator = address(0xC0DE);
-    address manager = address(0xFAFA);
+    // address manager = address(0xFAFA);
     address redemptionSigner;
+    address usdcReceiver = makeAddr("USDCReceiver");
     uint256 redemptionPrivateKey;
 
     address redeemer;
     uint256 redeemerPrivateKey;
 
-    function setUp() public {
+    function setUp() public virtual {
         (redemptionSigner, redemptionPrivateKey) = makeAddrAndKey("signer");
         (redeemer, redeemerPrivateKey) = makeAddrAndKey("redeemer");
 
         usdc = new MockERC20("Mock USDC", "USDC", 6);
         usdc.mint(user, 1000e6);
+        wishWishManager = new WishWishManager(ERC20(wish));
 
         vm.prank(admin);
-        wish = new WishWishToken(address(usdc), address(0xDEAD), redemptionSigner);
+        wish = new WishWishToken(address(usdc), usdcReceiver, redemptionSigner);
 
         vm.prank(admin);
         wish.setUSDCRedeemer(redeemer);
         vm.prank(admin);
         wish.setMinter(minter, true);
         vm.prank(admin);
-        wish.setManager(manager);
+        wish.setManager(address(wishWishManager));
 
         vm.prank(user);
         usdc.approve(address(wish), type(uint256).max);
     }
 
-    function makeSignature(uint256 privKey, bytes32 hash) internal view returns (bytes memory) {
+    function testConstructor() public view {
+        assertEq(wish.name(), "wish wish");
+        assertEq(wish.symbol(), "Wish");
+        assertEq(wish.decimals(), 18);
+        assertEq(wish.totalSupply(), 0);
+        assertEq(address(wish.usdc()), address(usdc));
+        assertEq(address(wish.usdcReceiver()), address(usdcReceiver));
+        assertEq(wish.owner(), admin);
+        assertEq(wish.redemptionSigner(), redemptionSigner);
+        assertEq(wish.manager(), address(wishWishManager));
+        assertEq(wish.isMinter(minter), true);
+    }
+
+    function makeSignature(
+        uint256 privKey,
+        bytes32 hash
+    ) internal pure returns (bytes memory) {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(privKey, hash);
         return abi.encodePacked(r, s, v);
     }
+
+    //// ADMIN FUNCTIONS ////
+
+    function testSetUSDCReceiver() public {
+        vm.prank(admin);
+        address newReceiver = makeAddr("newReceiver");
+        wish.setUSDCReceiver(newReceiver);
+        assertEq(wish.usdcReceiver(), newReceiver);
+    }
+
+    function testSetUSDCReceiver_NotOwner() public {
+        vm.prank(user);
+        vm.expectRevert(WishWishToken.NotOwner.selector);
+        wish.setUSDCReceiver(usdcReceiver);
+    }
+
+    function testSetRedemptionSigner() public {
+        vm.prank(admin);
+        address newRedeemer = makeAddr("newRedeemer");
+        wish.setRedemptionSigner(newRedeemer);
+        assertEq(wish.redemptionSigner(), newRedeemer);
+    }
+
+    function testSetRedemptionSigner_NotOwner() public {
+        vm.prank(user);
+        vm.expectRevert(WishWishToken.NotOwner.selector);
+        wish.setRedemptionSigner(redemptionSigner);
+    }
+
+    function testSetMinter() public {
+        vm.prank(admin);
+        address newMinter = makeAddr("newMinter");
+        wish.setMinter(newMinter, true);
+        assertEq(wish.isMinter(newMinter), true);
+    }
+
+    function testSetMinter_NotOwner() public {
+        vm.prank(user);
+        vm.expectRevert(WishWishToken.NotOwner.selector);
+        wish.setMinter(minter, true);
+    }
+
+    function testSetMinter_UpdateExistingMinter() public {
+        // Set minter to true
+        vm.prank(admin);
+        wish.setMinter(minter, true);
+        assertEq(wish.isMinter(minter), true);
+
+        // Update the same minter to false
+        vm.prank(admin);
+        wish.setMinter(minter, false);
+        assertEq(wish.isMinter(minter), false);
+
+        // Update back to true
+        vm.prank(admin);
+        wish.setMinter(minter, true);
+        assertEq(wish.isMinter(minter), true);
+    }
+
+    function testSetManager() public {
+        vm.prank(admin);
+        address newManager = makeAddr("newManager");
+        wish.setManager(newManager);
+        assertEq(wish.manager(), newManager);
+    }
+
+    function testSetManager_NotOwner() public {
+        vm.prank(user);
+        vm.expectRevert(WishWishToken.NotOwner.selector);
+        wish.setManager(address(wishWishManager));
+    }
+
+    function testTransferOwnership() public {
+        vm.prank(admin);
+        address newOwner = makeAddr("newOwner");
+        wish.transferOwnership(newOwner);
+        assertEq(wish.owner(), newOwner);
+    }
+
+    function testTransferOwnership_NotOwner() public {
+        vm.prank(user);
+        vm.expectRevert(WishWishToken.NotOwner.selector);
+        wish.transferOwnership(admin);
+    }
+
+    //// CORE FUNCTIONS ////
 
     // ----- MINT TESTS -----
 
     function testMintWithUSDC() public {
         uint256 amount = 100e6; // 100 USDC
+        uint256 mintAmount = amount * 1e12;
+        uint256 usdcBalanceBefore = usdc.balanceOf(user);
+        uint256 usdtBalOfReceiverBefore = usdc.balanceOf(usdcReceiver);
 
         vm.prank(user);
+        vm.expectEmit(true, true, true, true);
+        emit WishWishToken.USDCMinted(user, amount, mintAmount);
         wish.mintWithUSDC(user, amount);
 
-        assertEq(wish.balanceOf(user), amount * 1e12);
+        uint256 usdcBalanceAfter = usdc.balanceOf(user);
+        uint256 usdtBalOfReceiverAfter = usdc.balanceOf(usdcReceiver);
+
+        assertEq(wish.balanceOf(user), mintAmount);
+        assertEq(usdcBalanceAfter, usdcBalanceBefore - amount);
+        assertEq(usdtBalOfReceiverAfter, usdtBalOfReceiverBefore + amount);
     }
 
     function testMintWithUSDCRevertsOnZero() public {
@@ -68,6 +184,12 @@ contract WishWishTokenTest is Test {
 
     function testMintWithFiat() public {
         vm.prank(minter);
+        vm.expectEmit(true, true, true, true);
+        emit WishWishToken.FiatMinted(user, 10e18, "tx123");
+        wish.mintWithFiat(user, 10e18, "tx123");
+
+        vm.prank(user);
+        vm.expectRevert(WishWishToken.NotMinter.selector);
         wish.mintWithFiat(user, 10e18, "tx123");
 
         assertEq(wish.balanceOf(user), 10e18);
@@ -90,13 +212,25 @@ contract WishWishTokenTest is Test {
     }
 
     // ----- REDEEM TESTS -----
-
     function testRedeemRevertsOnZeroAmount() public {
-        bytes memory dummySig = makeSignature(redemptionPrivateKey, keccak256("dummy").toEthSignedMessageHash());
+        bytes memory dummySig = makeSignature(
+            redemptionPrivateKey,
+            keccak256("dummy").toEthSignedMessageHash()
+        );
 
         vm.expectRevert(WishWishToken.ZeroAmount.selector);
         vm.prank(user);
         wish.redeem(0, user, dummySig);
+    }
+
+    function testRedeemRevertsOnZeroReceiver() public {
+        bytes memory dummySig = makeSignature(
+            redemptionPrivateKey,
+            keccak256("dummy").toEthSignedMessageHash()
+        );
+        vm.expectRevert(WishWishToken.ZeroReceiver.selector);
+        vm.prank(user);
+        wish.redeem(1e18, address(0), dummySig); // Use non-zero amount, zero receiver
     }
 
     function testRedeemWithValidSignature() public {
@@ -112,11 +246,14 @@ contract WishWishTokenTest is Test {
             usdc.burn(user, balanceBefore);
         }
 
-        vm.prank(manager);
+        vm.prank(address(wishWishManager));
         wish.creditCreator(user, wishAmount);
 
         uint256 nonce = wish.userNonces(user);
-        bytes32 hash = keccak256(abi.encodePacked(user, user, wishAmount, nonce));
+        bytes32 hash = keccak256(
+            abi.encodePacked(user, user, wishAmount, nonce)
+        );
+
         bytes32 signedHash = hash.toEthSignedMessageHash();
         bytes memory sig = makeSignature(redemptionPrivateKey, signedHash);
 
@@ -141,7 +278,9 @@ contract WishWishTokenTest is Test {
 
         (, uint256 fakeKey) = makeAddrAndKey("hacker");
         uint256 nonce = wish.userNonces(user);
-        bytes32 hash = keccak256(abi.encodePacked(user, user, wishAmount, nonce));
+        bytes32 hash = keccak256(
+            abi.encodePacked(user, user, wishAmount, nonce)
+        );
         bytes32 signedHash = hash.toEthSignedMessageHash();
         bytes memory badSig = makeSignature(fakeKey, signedHash);
 
@@ -157,11 +296,13 @@ contract WishWishTokenTest is Test {
         vm.prank(minter);
         wish.mintWithFiat(user, wishAmount, "fiat");
 
-        vm.prank(manager);
+        vm.prank(address(wishWishManager));
         wish.creditCreator(user, wishAmount);
 
         uint256 nonce = wish.userNonces(user);
-        bytes32 hash = keccak256(abi.encodePacked(user, user, wishAmount, nonce));
+        bytes32 hash = keccak256(
+            abi.encodePacked(user, user, wishAmount, nonce)
+        );
         bytes32 signedHash = hash.toEthSignedMessageHash();
         bytes memory sig = makeSignature(redemptionPrivateKey, signedHash);
 
