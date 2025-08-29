@@ -30,10 +30,22 @@ contract WishWishToken is ERC20, ReentrancyGuard {
     error InsufficientRedeemableBalance();
 
     event FiatMinted(address indexed to, uint256 amount, string fiatTxId);
-    event USDCMinted(address indexed user, uint256 usdcAmount, uint256 wishAmount);
+    event USDCMinted(
+        address indexed user,
+        uint256 usdcAmount,
+        uint256 wishAmount
+    );
     event NonceUpdated(address indexed user, uint256 newNonce);
-    event Redeemed(address indexed user, address indexed receiver, uint256 wishAmount, uint256 usdcAmount);
-    event OwnershipTransferred(address indexed oldOwner, address indexed newOwner);
+    event Redeemed(
+        address indexed user,
+        address indexed receiver,
+        uint256 wishAmount,
+        uint256 usdcAmount
+    );
+    event OwnershipTransferred(
+        address indexed oldOwner,
+        address indexed newOwner
+    );
 
     mapping(address => bool) public isMinter;
     mapping(string => bool) public processedFiatTx;
@@ -55,7 +67,11 @@ contract WishWishToken is ERC20, ReentrancyGuard {
         _;
     }
 
-    constructor(address _usdc, address _usdcReceiver, address _redemptionSigner) ERC20("wish wish", "Wish", 18) {
+    constructor(
+        address _usdc,
+        address _usdcReceiver,
+        address _redemptionSigner
+    ) ERC20("wish wish", "Wish", 18) {
         usdc = IERC20(_usdc);
         usdcReceiver = _usdcReceiver;
         redemptionSigner = _redemptionSigner;
@@ -91,7 +107,10 @@ contract WishWishToken is ERC20, ReentrancyGuard {
     }
 
     // --- Core functions ---
-    function creditCreator(address creator, uint256 amount) external onlyManager {
+    function creditCreator(
+        address creator,
+        uint256 amount
+    ) external onlyManager {
         redeemableBalance[creator] += amount;
     }
 
@@ -105,7 +124,11 @@ contract WishWishToken is ERC20, ReentrancyGuard {
         emit USDCMinted(to, usdcAmount, mintAmount);
     }
 
-    function mintWithFiat(address to, uint256 wishAmount, string calldata fiatTxId) external onlyMinter {
+    function mintWithFiat(
+        address to,
+        uint256 wishAmount,
+        string calldata fiatTxId
+    ) external onlyMinter {
         if (wishAmount == 0) revert ZeroAmount();
         if (processedFiatTx[fiatTxId]) revert DuplicateFiatTx();
 
@@ -115,22 +138,30 @@ contract WishWishToken is ERC20, ReentrancyGuard {
         emit FiatMinted(to, wishAmount, fiatTxId);
     }
 
-    function redeem(uint256 wishAmount, address receiver, bytes calldata signature) external nonReentrant {
+    function redeem(
+        uint256 wishAmount,
+        address receiver,
+        bytes calldata signature
+    ) external nonReentrant {
         if (wishAmount == 0) revert ZeroAmount();
         if (receiver == address(0)) revert ZeroReceiver();
 
         uint256 nonce = userNonces[msg.sender];
-        bytes32 hashVal = keccak256(abi.encodePacked(msg.sender, receiver, wishAmount, nonce));
+        bytes32 hashVal = keccak256(
+            abi.encodePacked(msg.sender, receiver, wishAmount, nonce)
+        );
         bytes32 signedHash = hashVal.toEthSignedMessageHash();
 
-        if (signedHash.recover(signature) != redemptionSigner) revert InvalidSignature();
+        if (signedHash.recover(signature) != redemptionSigner)
+            revert InvalidSignature();
 
         userNonces[msg.sender]++;
         emit NonceUpdated(msg.sender, userNonces[msg.sender]);
 
         uint256 usdcAmount = wishAmount / 1e12;
 
-        if (redeemableBalance[msg.sender] < wishAmount) revert InsufficientRedeemableBalance();
+        if (redeemableBalance[msg.sender] < wishAmount)
+            revert InsufficientRedeemableBalance();
         redeemableBalance[msg.sender] -= wishAmount;
 
         _burn(msg.sender, wishAmount);

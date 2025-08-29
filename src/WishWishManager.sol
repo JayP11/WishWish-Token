@@ -96,23 +96,31 @@ contract WishWishManager is Owned, ReentrancyGuard {
     bytes32 internal immutable INITIAL_DOMAIN_SEPARATOR;
 
     function DOMAIN_SEPARATOR() public view returns (bytes32) {
-        return block.chainid == INITIAL_CHAIN_ID ? INITIAL_DOMAIN_SEPARATOR : computeDomainSeparator();
+        return
+            block.chainid == INITIAL_CHAIN_ID
+                ? INITIAL_DOMAIN_SEPARATOR
+                : computeDomainSeparator();
     }
 
     function computeDomainSeparator() internal view returns (bytes32) {
-        return keccak256(
-            abi.encode(
-                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
-                keccak256(bytes("WishWishManager")),
-                keccak256("1"),
-                block.chainid,
-                address(this)
-            )
-        );
+        return
+            keccak256(
+                abi.encode(
+                    keccak256(
+                        "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
+                    ),
+                    keccak256(bytes("WishWishManager")),
+                    keccak256("1"),
+                    block.chainid,
+                    address(this)
+                )
+            );
     }
 
     bytes32 public constant MINT_TYPE_HASH =
-        keccak256("MintData(uint256 collectionId,uint256 amount,uint256 fee,address user,uint256 nonce)");
+        keccak256(
+            "MintData(uint256 collectionId,uint256 amount,uint256 fee,address user,uint256 nonce)"
+        );
 
     mapping(uint256 collectionId => Collection) public idToCollection;
     mapping(address user => uint256) public userNonces;
@@ -183,15 +191,22 @@ contract WishWishManager is Owned, ReentrancyGuard {
         if (_maxSupply == 0) revert AmountZero();
         collectionId = ++maxCollectionId;
 
-        (address box, address collectable) = collectionFactory.deployCollectionContracts(
-            royaltyReceiver,
-            string.concat(_collectionName, " Box"),
-            string.concat(_collectionName, " Collectable"),
-            _maxSupply
-        );
+        (address box, address collectable) = collectionFactory
+            .deployCollectionContracts(
+                royaltyReceiver,
+                string.concat(_collectionName, " Box"),
+                string.concat(_collectionName, " Collectable"),
+                _maxSupply
+            );
 
-        string memory boxURI = string.concat(baseURI, LibString.toHexString(box));
-        string memory collectableURI = string.concat(baseURI, LibString.toHexString(collectable));
+        string memory boxURI = string.concat(
+            baseURI,
+            LibString.toHexString(box)
+        );
+        string memory collectableURI = string.concat(
+            baseURI,
+            LibString.toHexString(collectable)
+        );
         WishWishBox(box).setBaseURI(boxURI);
         WishWishCollectable(collectable).setBaseURI(collectableURI);
 
@@ -204,14 +219,25 @@ contract WishWishManager is Owned, ReentrancyGuard {
             collectableContract: collectable
         });
 
-        emit CollectionLaunched(collectionId, _collectionName, _creatorAddress, _maxSupply, _boxType, box, collectable);
+        emit CollectionLaunched(
+            collectionId,
+            _collectionName,
+            _creatorAddress,
+            _maxSupply,
+            _boxType,
+            box,
+            collectable
+        );
     }
 
     /*//////////////////////////////////////////////////////////////
                                 MINTING
     //////////////////////////////////////////////////////////////*/
 
-    function mintBox(MintData calldata mintData, bytes calldata signature) public {
+    function mintBox(
+        MintData calldata mintData,
+        bytes calldata signature
+    ) public {
         if (mintData.amount == 0) revert AmountZero();
 
         Collection memory c = idToCollection[mintData.collectionId];
@@ -222,7 +248,14 @@ contract WishWishManager is Owned, ReentrancyGuard {
                 "\x19\x01",
                 DOMAIN_SEPARATOR(),
                 keccak256(
-                    abi.encode(MINT_TYPE_HASH, mintData.collectionId, mintData.amount, mintData.fee, msg.sender, nonce)
+                    abi.encode(
+                        MINT_TYPE_HASH,
+                        mintData.collectionId,
+                        mintData.amount,
+                        mintData.fee,
+                        msg.sender,
+                        nonce
+                    )
                 )
             )
         );
@@ -234,11 +267,15 @@ contract WishWishManager is Owned, ReentrancyGuard {
         userNonces[msg.sender] = nonce;
 
         if (mintData.fee != 0) {
-            uint256 protocolCut = (mintData.fee * PROTOCOL_FEE_PERCENT) / 1 ether;
+            uint256 protocolCut = (mintData.fee * PROTOCOL_FEE_PERCENT) /
+                1 ether;
             uint256 creatorCut = mintData.fee - protocolCut;
             wishToken.transferFrom(msg.sender, protocolFeeTo, protocolCut);
             wishToken.transferFrom(msg.sender, c.creatorAddress, creatorCut);
-            WishWishToken(address(wishToken)).creditCreator(c.creatorAddress, creatorCut);
+            WishWishToken(address(wishToken)).creditCreator(
+                c.creatorAddress,
+                creatorCut
+            );
         }
 
         WishWishBox box = WishWishBox(c.boxContract);
@@ -252,10 +289,21 @@ contract WishWishManager is Owned, ReentrancyGuard {
             tokenIds[i] = startingId + i + 1;
         }
 
-        emit BoxMinted(msg.sender, address(box), mintData.collectionId, mintData.amount, mintData.fee, nonce, tokenIds);
+        emit BoxMinted(
+            msg.sender,
+            address(box),
+            mintData.collectionId,
+            mintData.amount,
+            mintData.fee,
+            nonce,
+            tokenIds
+        );
     }
 
-    function batchMintBox(MintData[] calldata mintDataList, bytes[] calldata signatures) external {
+    function batchMintBox(
+        MintData[] calldata mintDataList,
+        bytes[] calldata signatures
+    ) external {
         if (mintDataList.length != signatures.length) revert LengthMismatch();
 
         for (uint256 i = 0; i < mintDataList.length; i++) {
@@ -266,25 +314,34 @@ contract WishWishManager is Owned, ReentrancyGuard {
     /*//////////////////////////////////////////////////////////////
                                 REVEAL
     //////////////////////////////////////////////////////////////*/
-    function revealBox(uint256 collectionId, uint256[] calldata boxTokenIds)
-        external
-        nonReentrant
-        returns (uint256[] memory)
-    {
+    function revealBox(
+        uint256 collectionId,
+        uint256[] calldata boxTokenIds
+    ) external nonReentrant returns (uint256[] memory) {
         Collection memory c = idToCollection[collectionId];
         WishWishBox boxContract = WishWishBox(c.boxContract);
-        WishWishCollectable collectableContract = WishWishCollectable(c.collectableContract);
+        WishWishCollectable collectableContract = WishWishCollectable(
+            c.collectableContract
+        );
 
         uint256[] memory collectableIds = new uint256[](boxTokenIds.length);
 
         // Burn each box
         for (uint256 i = 0; i < boxTokenIds.length; i++) {
-            if (boxContract.ownerOf(boxTokenIds[i]) != msg.sender) revert NotBoxOwner();
+            if (boxContract.ownerOf(boxTokenIds[i]) != msg.sender)
+                revert NotBoxOwner();
             uint256 boxId = boxTokenIds[i];
             boxContract.burnBox(boxId);
             collectableContract.mintCollectable(msg.sender, boxId);
 
-            emit BoxRevealed(msg.sender, address(boxContract), address(collectableContract), collectionId, boxId, boxId);
+            emit BoxRevealed(
+                msg.sender,
+                address(boxContract),
+                address(collectableContract),
+                collectionId,
+                boxId,
+                boxId
+            );
 
             collectableIds[i] = boxId;
         }
